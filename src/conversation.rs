@@ -322,20 +322,7 @@ impl<'a> Conversation<'a> {
             // Fetch node data
             match queries::get_node(&self.moerae.db.conn, node_id) {
                 Ok(content) => {
-                    // For large nodes, SearchResult.data = metadata (what was embedded)
-                    // For small nodes, SearchResult.data = original data
-                    let (data, metadata) = if let Some(ref meta) = content.metadata {
-                        let token_count = model.token_count(&content.data)
-                            .unwrap_or(config.max_indexable_tokens + 1);
-                        if token_count > config.max_indexable_tokens {
-                            // Large node: return metadata as data
-                            (meta.clone(), None)
-                        } else {
-                            (content.data, content.metadata)
-                        }
-                    } else {
-                        (content.data, content.metadata)
-                    };
+                    let (data, metadata) = (content.data, content.metadata);
 
                     // Convert cosine distance to similarity
                     let similarity = 1.0 - (distance / 2.0);

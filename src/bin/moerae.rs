@@ -184,10 +184,17 @@ fn cmd_search(args: &[String]) {
                 print_json(&results);
             } else {
                 for item in &results.items {
-                    println!(
-                        "{:.4}\t{}\t{}",
-                        item.score, item.node_id, item.data
-                    );
+                    if let Some(ref meta) = item.metadata {
+                        println!(
+                            "{:.4}\t{}\t(metadata) {}",
+                            item.score, item.node_id, meta
+                        );
+                    } else {
+                        println!(
+                            "{:.4}\t{}\t{}",
+                            item.score, item.node_id, item.data
+                        );
+                    }
                 }
             }
         }

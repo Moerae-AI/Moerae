@@ -315,9 +315,10 @@ fn main() {
                                         item.segment_id,
                                         item.node_id
                                     );
-                                    println!("      {}", item.data);
                                     if let Some(ref meta) = item.metadata {
-                                        println!("      meta: {meta}");
+                                        println!("      (metadata) {meta}");
+                                    } else {
+                                        println!("      {}", item.data);
                                     }
                                 }
                                 if results.has_more {
