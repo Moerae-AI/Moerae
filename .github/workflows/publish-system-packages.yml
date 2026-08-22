@@ -111,15 +111,32 @@ jobs:
 
       - name: Build .deb package
         run: |
-          nfpm package --config /tmp/nfpm.yaml --packager deb --target /tmp/out/
+          # --target must be an existing directory (for auto-naming) or an
+          # exact file path in an existing directory — nfpm does not create
+          # the directory itself, and a non-existent path *with* a trailing
+          # slash fails as "is a directory" (the kernel's open() rejects
+          # O_CREAT on a trailing-slash path outright, regardless of whether
+          # anything exists there). Passing the exact filename explicitly,
+          # into a directory we create first, avoids relying on nfpm's
+          # auto-naming (and keeps the filename guaranteed to match what
+          # README documents).
+          mkdir -p /tmp/out
+          nfpm package --config /tmp/nfpm.yaml --packager deb \
+            --target "/tmp/out/${PACKAGE_NAME}_${VERSION}_${ARCH_NFPM}.deb"
         env:
           ARCH_NFPM: ${{ matrix.arch_deb }}
+          VERSION: ${{ steps.version.outputs.version }}
 
       - name: Build .rpm package
         run: |
           # nfpm uses the arch field, override for rpm
           sed -i "s/arch: .*/arch: \"${{ matrix.arch_rpm }}\"/" /tmp/nfpm.yaml
-          nfpm package --config /tmp/nfpm.yaml --packager rpm --target /tmp/out/
+          mkdir -p /tmp/out
+          nfpm package --config /tmp/nfpm.yaml --packager rpm \
+            --target "/tmp/out/${PACKAGE_NAME}-${VERSION}-1.${ARCH_RPM}.rpm"
+        env:
+          ARCH_RPM: ${{ matrix.arch_rpm }}
+          VERSION: ${{ steps.version.outputs.version }}
 
       - name: Upload packages to release
         env:
