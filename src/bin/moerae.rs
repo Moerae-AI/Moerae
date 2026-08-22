@@ -22,11 +22,11 @@ fn main() {
     let cmd = args[0].as_str();
 
     match cmd {
-        "put" => cmd_put(&args[1..]),
-        "search" => cmd_search(&args[1..]),
-        "get" => cmd_get(&args[1..]),
-        "stats" => cmd_stats(&args[1..]),
-        "convs" => cmd_convs(&args[1..]),
+        "put" => cmd_put(saved_stderr, &args[1..]),
+        "search" => cmd_search(saved_stderr, &args[1..]),
+        "get" => cmd_get(saved_stderr, &args[1..]),
+        "stats" => cmd_stats(saved_stderr, &args[1..]),
+        "convs" => cmd_convs(saved_stderr, &args[1..]),
         "projects" => cmd_projects(),
         "completions" => cmd_completions(&args[1..]),
         _ => {
@@ -37,7 +37,7 @@ fn main() {
     }
 }
 
-fn init(args: &[String]) -> (Moerae, String, Vec<String>) {
+fn init(saved_stderr: i32, args: &[String]) -> (Moerae, String, Vec<String>) {
     let mut project = "default".to_string();
     let mut rest = vec![];
     let mut i = 0;
@@ -58,7 +58,7 @@ fn init(args: &[String]) -> (Moerae, String, Vec<String>) {
     let m = match Moerae::init(&project) {
         Ok(m) => m,
         Err(e) => {
-            eprintln!("error: {e}");
+            eprintln_restore(saved_stderr, &format!("error: {e}"));
             process::exit(1);
         }
     };
@@ -66,8 +66,8 @@ fn init(args: &[String]) -> (Moerae, String, Vec<String>) {
     (m, project, rest)
 }
 
-fn cmd_put(args: &[String]) {
-    let (m, _, rest) = init(args);
+fn cmd_put(saved_stderr: i32, args: &[String]) {
+    let (m, _, rest) = init(saved_stderr, args);
 
     let mut conv_id = None;
     let mut persist = false;
@@ -102,7 +102,7 @@ fn cmd_put(args: &[String]) {
 
     let data = data_parts.join(" ");
     if data.trim().is_empty() {
-        eprintln!("error: no data provided");
+        eprintln_restore(saved_stderr, "error: no data provided");
         process::exit(1);
     }
 
@@ -110,7 +110,7 @@ fn cmd_put(args: &[String]) {
         Some(ref id) => match m.conversation(id) {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("error: {e}");
+                eprintln_restore(saved_stderr, &format!("error: {e}"));
                 process::exit(1);
             }
         },
@@ -124,14 +124,14 @@ fn cmd_put(args: &[String]) {
             }
         }
         Err(e) => {
-            eprintln!("error: {e}");
+            eprintln_restore(saved_stderr, &format!("error: {e}"));
             process::exit(1);
         }
     }
 }
 
-fn cmd_search(args: &[String]) {
-    let (m, _, rest) = init(args);
+fn cmd_search(saved_stderr: i32, args: &[String]) {
+    let (m, _, rest) = init(saved_stderr, args);
 
     let mut conv_id = None;
     let mut scope = None;
@@ -163,7 +163,7 @@ fn cmd_search(args: &[String]) {
 
     let query = query_parts.join(" ");
     if query.trim().is_empty() {
-        eprintln!("error: no query provided");
+        eprintln_restore(saved_stderr, "error: no query provided");
         process::exit(1);
     }
 
@@ -171,7 +171,7 @@ fn cmd_search(args: &[String]) {
         Some(ref id) => match m.conversation(id) {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("error: {e}");
+                eprintln_restore(saved_stderr, &format!("error: {e}"));
                 process::exit(1);
             }
         },
@@ -199,24 +199,24 @@ fn cmd_search(args: &[String]) {
             }
         }
         Err(e) => {
-            eprintln!("error: {e}");
+            eprintln_restore(saved_stderr, &format!("error: {e}"));
             process::exit(1);
         }
     }
 }
 
-fn cmd_get(args: &[String]) {
-    let (m, _, rest) = init(args);
+fn cmd_get(saved_stderr: i32, args: &[String]) {
+    let (m, _, rest) = init(saved_stderr, args);
 
     if rest.is_empty() {
-        eprintln!("error: node_id required");
+        eprintln_restore(saved_stderr, "error: node_id required");
         process::exit(1);
     }
 
     let node_id: i64 = match rest[0].parse() {
         Ok(id) => id,
         Err(_) => {
-            eprintln!("error: invalid node_id '{}'", rest[0]);
+            eprintln_restore(saved_stderr, &format!("error: invalid node_id '{}'", rest[0]));
             process::exit(1);
         }
     };
@@ -225,18 +225,18 @@ fn cmd_get(args: &[String]) {
         Ok(content) => {
             println!("{}", content.data);
             if let Some(meta) = content.metadata {
-                eprintln!("metadata: {meta}");
+                eprintln_restore(saved_stderr, &format!("metadata: {meta}"));
             }
         }
         Err(e) => {
-            eprintln!("error: {e}");
+            eprintln_restore(saved_stderr, &format!("error: {e}"));
             process::exit(1);
         }
     }
 }
 
-fn cmd_stats(args: &[String]) {
-    let (m, project, _) = init(args);
+fn cmd_stats(saved_stderr: i32, args: &[String]) {
+    let (m, project, _) = init(saved_stderr, args);
 
     match m.segment_stats() {
         Ok(s) => {
@@ -246,14 +246,14 @@ fn cmd_stats(args: &[String]) {
             println!("nodes: {}", s.total_nodes);
         }
         Err(e) => {
-            eprintln!("error: {e}");
+            eprintln_restore(saved_stderr, &format!("error: {e}"));
             process::exit(1);
         }
     }
 }
 
-fn cmd_convs(args: &[String]) {
-    let (m, project, _) = init(args);
+fn cmd_convs(saved_stderr: i32, args: &[String]) {
+    let (m, project, _) = init(saved_stderr, args);
 
     match m.list_conversations() {
         Ok(list) => {
@@ -266,7 +266,7 @@ fn cmd_convs(args: &[String]) {
             }
         }
         Err(e) => {
-            eprintln!("error: {e}");
+            eprintln_restore(saved_stderr, &format!("error: {e}"));
             process::exit(1);
         }
     }
