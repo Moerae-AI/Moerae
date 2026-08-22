@@ -319,8 +319,9 @@ Releases are built by [cargo-dist](https://opensource.axo.dev/cargo-dist/) (see 
 To cut a release:
 
 ```sh
-# 1. Prepend the new version's section to CHANGELOG.md
-git-cliff --tag vX.Y.Z --unreleased --prepend CHANGELOG.md
+# 1. Regenerate CHANGELOG.md in full (not --prepend: it skips updating the
+#    compare-link footer, leaving the new version's link out)
+git-cliff --tag vX.Y.Z -o CHANGELOG.md
 
 # 2. Bump the version in Cargo.toml, commit both, open a PR, merge to main
 
