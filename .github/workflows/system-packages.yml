@@ -81,7 +81,7 @@ jobs:
           maintainer: "${PACKAGE_MAINTAINER}"
           description: "${PACKAGE_DESCRIPTION}"
           license: "${PACKAGE_LICENSE}"
-          homepage: "https://github.com/Akanoa/moerae"
+          homepage: "https://github.com/Moerae-AI/Moerae"
           contents:
             - src: /tmp/pkg/usr/bin/moerae
               dst: /usr/bin/moerae

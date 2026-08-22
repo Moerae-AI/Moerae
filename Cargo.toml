@@ -2,7 +2,7 @@
 name = "moerae"
 version = "1.0.2"
 edition = "2024"
-repository = "https://github.com/Akanoa/moerae"
+repository = "https://github.com/Moerae-AI/Moerae"
 authors = ["Yannick Guern"]
 description = "AI memory system with put/search API and segment lifecycle"
 license = "MIT"
