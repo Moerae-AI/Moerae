@@ -2,11 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.2] - 2026-08-22
+
+### Bug Fixes
+
+- Nfpm --target needs an existing directory, not an auto-name hint
 ## [1.2.1] - 2026-08-22
 
 ### Bug Fixes
 
 - Make .deb/.rpm packaging actually run, via cargo-dist publish-jobs
+
+### Miscellaneous Tasks
+
+- *(release)* Prepare v1.2.1
 ## [1.2.0] - 2026-08-22
 
 ### Bug Fixes
@@ -41,6 +50,7 @@ All notable changes to this project will be documented in this file.
 ### Features
 
 - Initial version of Moerae
+[1.2.2]: https://github.com/Moerae-AI/Moerae/compare/v1.2.1..v1.2.2
 [1.2.1]: https://github.com/Moerae-AI/Moerae/compare/v1.2.0..v1.2.1
 [1.2.0]: https://github.com/Moerae-AI/Moerae/compare/v1.1.0..v1.2.0
 [1.1.0]: https://github.com/Moerae-AI/Moerae/compare/v1.0.1..v1.1.0
