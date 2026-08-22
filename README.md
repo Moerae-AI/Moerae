@@ -11,29 +11,13 @@ Moerae embeds content locally using [embeddinggemma-300m](https://huggingface.co
 ### Linux / macOS (curl | sh)
 
 ```sh
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Akanoa/moerae/releases/latest/download/moerae-installer.sh | sh
-```
-
-### Debian / Ubuntu
-
-```sh
-# Download the .deb for your architecture (amd64 or arm64)
-curl -LO https://github.com/Akanoa/moerae/releases/latest/download/moerae_0.1.0_amd64.deb
-sudo dpkg -i moerae_0.1.0_amd64.deb
-```
-
-### Fedora / RHEL
-
-```sh
-# Download the .rpm for your architecture (x86_64 or aarch64)
-curl -LO https://github.com/Akanoa/moerae/releases/latest/download/moerae-0.1.0.x86_64.rpm
-sudo rpm -i moerae-0.1.0.x86_64.rpm
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Moerae-AI/Moerae/releases/latest/download/moerae-installer.sh | sh
 ```
 
 ### From source
 
 ```sh
-cargo install --git https://github.com/Akanoa/moerae.git
+cargo install --git https://github.com/Moerae-AI/Moerae.git
 ```
 
 ## Quick Start
