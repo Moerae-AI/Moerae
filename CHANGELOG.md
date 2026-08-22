@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.2] - 2026-08-22
+
+### Features
+
+- *(release)* Generate CHANGELOG.md with git-cliff, consumed by cargo-dist
+
+### Bug Fixes
+
+- Restore real stderr before printing CLI error messages
 ## [1.0.1] - 2026-04-09
 
 ### Bug Fixes
@@ -12,6 +21,7 @@ All notable changes to this project will be documented in this file.
 ### Features
 
 - Initial version of Moerae
+[1.0.2]: https://github.com/Moerae-AI/Moerae/compare/v1.0.1..v1.0.2
 [1.0.1]: https://github.com/Moerae-AI/Moerae/compare/v1.0.0..v1.0.1
 [1.0.0]: https://github.com/Moerae-AI/Moerae/tree/v1.0.0
 
