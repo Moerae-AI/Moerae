@@ -310,6 +310,25 @@ On the 100K scale (20 conversations, 400 questions), Moerae achieves a mean top-
 
 Full analysis: [docs/benchmark-analysis.md](docs/benchmark-analysis.md). Benchmark pipeline: [BENCHMARK.md](BENCHMARK.md).
 
+## Releasing
+
+Releases are built by [cargo-dist](https://opensource.axo.dev/cargo-dist/) (see `dist-workspace.toml` and `.github/workflows/release.yml`), which auto-detects `CHANGELOG.md` at the repo root and folds the section matching the release version into the GitHub Release body.
+
+`CHANGELOG.md` is generated with [git-cliff](https://git-cliff.org) (config: `cliff.toml`) from [Conventional Commits](https://www.conventionalcommits.org) history. Because the tagged commit is what CI builds from, the changelog must be committed *before* the tag exists — git-cliff does not run in CI.
+
+To cut a release:
+
+```sh
+# 1. Prepend the new version's section to CHANGELOG.md
+git-cliff --tag vX.Y.Z --unreleased --prepend CHANGELOG.md
+
+# 2. Bump the version in Cargo.toml, commit both, open a PR, merge to main
+
+# 3. Tag the merged commit and push — this triggers .github/workflows/release.yml
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
 ## License
 
 [MIT](LICENSE)
