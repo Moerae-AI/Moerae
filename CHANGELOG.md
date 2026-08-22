@@ -2,11 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.1] - 2026-08-22
+
+### Bug Fixes
+
+- Make .deb/.rpm packaging actually run, via cargo-dist publish-jobs
 ## [1.2.0] - 2026-08-22
 
 ### Bug Fixes
 
 - Search without -c must not create a conversation; refuse instead of guessing
+
+### Miscellaneous Tasks
+
+- *(release)* Prepare v1.2.0
 ## [1.1.0] - 2026-08-22
 
 ### Features
@@ -32,6 +41,7 @@ All notable changes to this project will be documented in this file.
 ### Features
 
 - Initial version of Moerae
+[1.2.1]: https://github.com/Moerae-AI/Moerae/compare/v1.2.0..v1.2.1
 [1.2.0]: https://github.com/Moerae-AI/Moerae/compare/v1.1.0..v1.2.0
 [1.1.0]: https://github.com/Moerae-AI/Moerae/compare/v1.0.1..v1.1.0
 [1.0.1]: https://github.com/Moerae-AI/Moerae/compare/v1.0.0..v1.0.1
