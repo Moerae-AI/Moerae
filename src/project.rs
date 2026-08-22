@@ -6,13 +6,16 @@ use std::rc::Rc;
 use crate::config::Config;
 use crate::conversation::Conversation;
 use crate::embedding::model::{self, EmbeddingModel};
-use crate::error::{ConversationError, GetError, InitError, RebuildError};
+use crate::error::{ConversationError, GetError, InitError, RebuildError, SearchError};
 use crate::index::cache::IndexCache;
 use crate::index::segment_index::SegmentIndex;
 use crate::segment::lifecycle;
 use crate::storage::db::Database;
 use crate::storage::queries;
-use crate::types::{ConversationInfo, NodeContent, ProjectStats};
+use crate::types::{
+    ConversationInfo, NodeContent, ProjectStats, SearchResult, SearchResultDebug, SearchResults,
+    SearchResultsDebug,
+};
 
 pub struct Moerae {
     pub(crate) db: Database,
@@ -240,6 +243,196 @@ impl Moerae {
                 rusqlite::Error::QueryReturnedNoRows => GetError::NotFound(node_id),
                 _ => GetError::StorageRead(std::io::Error::other(e)),
             })
+    }
+
+    /// Search promoted segments across the whole project. Unlike conversation-scoped
+    /// search, this needs no conversation handle — project scope never reads a
+    /// specific conversation's segments — so, unlike `Conversation::search`, calling
+    /// this does not create or touch any conversation.
+    pub fn search_project(
+        &self,
+        query: &str,
+        limit: Option<usize>,
+    ) -> Result<SearchResults, SearchError> {
+        let map = self.promoted_segment_map()?;
+        let (items_with_scores, has_more, skipped_mismatched) =
+            self.search_segments(&map, query, limit)?;
+
+        let items = items_with_scores
+            .into_iter()
+            .map(|(node_id, data, metadata, _score, _seg_id, _conv_id)| SearchResult {
+                node_id,
+                data,
+                metadata,
+            })
+            .collect();
+
+        Ok(SearchResults {
+            items,
+            has_more,
+            skipped_mismatched,
+        })
+    }
+
+    /// Debug variant of [`Moerae::search_project`], returning scores/segment/conversation ids.
+    pub fn search_project_debug(
+        &self,
+        query: &str,
+        limit: Option<usize>,
+    ) -> Result<SearchResultsDebug, SearchError> {
+        let map = self.promoted_segment_map()?;
+        let (items_with_scores, has_more, skipped_mismatched) =
+            self.search_segments(&map, query, limit)?;
+
+        let items = items_with_scores
+            .into_iter()
+            .map(
+                |(node_id, data, metadata, score, segment_id, conversation_id)| {
+                    SearchResultDebug {
+                        node_id,
+                        data,
+                        metadata,
+                        score,
+                        segment_id,
+                        conversation_id,
+                    }
+                },
+            )
+            .collect();
+
+        Ok(SearchResultsDebug {
+            items,
+            has_more,
+            skipped_mismatched,
+        })
+    }
+
+    pub(crate) fn promoted_segment_map(&self) -> Result<Vec<(i64, String)>, SearchError> {
+        let ids = queries::get_promoted_segments(&self.db.conn)
+            .map_err(|e| SearchError::IndexCorrupted(e.to_string()))?;
+
+        Ok(ids
+            .iter()
+            .filter_map(|id| {
+                queries::get_segment_info(&self.db.conn, *id)
+                    .ok()
+                    .map(|info| (*id, info.conversation_id))
+            })
+            .collect())
+    }
+
+    /// Core segment search shared by conversation-scoped and project-scoped search:
+    /// embeds the query, searches the given segments, ranks/dedups results, and bumps
+    /// hit relevancy for segments that matched.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn search_segments(
+        &self,
+        segment_conv_map: &[(i64, String)],
+        query: &str,
+        limit: Option<usize>,
+    ) -> Result<(Vec<(i64, String, Option<String>, f32, i64, String)>, bool, usize), SearchError> {
+        // Validate
+        if query.trim().is_empty() {
+            return Err(SearchError::EmptyQuery);
+        }
+
+        let model = &self.model;
+        let config = &self.config;
+
+        // Check query length
+        let token_count = model.token_count(query).map_err(SearchError::EmbeddingFailed)?;
+        if token_count > model.max_tokens() {
+            return Err(SearchError::QueryTooLong {
+                token_count,
+                max: model.max_tokens(),
+            });
+        }
+
+        let limit = limit.unwrap_or(config.default_search_limit);
+
+        // Embed query
+        let query_embedding = model.embed(query).map_err(SearchError::EmbeddingFailed)?;
+
+        // Search each segment, skip mismatched
+        let mut all_candidates: Vec<(u64, f32, i64, String)> = Vec::new(); // (node_id, distance, segment_id, conv_id)
+        let mut skipped_mismatched = 0;
+        let mut cache = self.cache.borrow_mut();
+
+        let current_model_id = model.model_id();
+
+        for (seg_id, conv_id) in segment_conv_map {
+            // Check model mismatch
+            if let Ok(info) = queries::get_segment_info(&self.db.conn, *seg_id) {
+                if info.model_id != current_model_id {
+                    skipped_mismatched += 1;
+                    continue;
+                }
+            }
+
+            let index_path = self.db.index_path(*seg_id);
+
+            // Check cache first (open segments may not have files on disk yet)
+            let index_result = if cache.contains(*seg_id) {
+                cache.get_or_load(*seg_id, &index_path)
+            } else if index_path.exists() {
+                cache.get_or_load(*seg_id, &index_path)
+            } else {
+                continue;
+            };
+
+            match index_result {
+                Ok(index) => {
+                    let results = index.search(&query_embedding, limit + 1);
+                    for (key, distance) in results {
+                        all_candidates.push((key, distance, *seg_id, conv_id.clone()));
+                    }
+                }
+                Err(_) => continue, // Skip corrupted indexes
+            }
+        }
+
+        drop(cache);
+
+        // Sort by distance ascending (lower = better)
+        all_candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+
+        let has_more = all_candidates.len() > limit;
+        all_candidates.truncate(limit);
+
+        // Convert to results with data from SQLite
+        let mut results = Vec::with_capacity(all_candidates.len());
+        // Track distinct segments hit for relevancy update
+        let mut hit_segments: HashSet<i64> = HashSet::new();
+
+        for (node_id, distance, seg_id, conv_id) in &all_candidates {
+            let node_id = *node_id as i64;
+            hit_segments.insert(*seg_id);
+
+            // Fetch node data
+            match queries::get_node(&self.db.conn, node_id) {
+                Ok(content) => {
+                    let (data, metadata) = (content.data, content.metadata);
+
+                    // Convert cosine distance to similarity
+                    let similarity = 1.0 - (distance / 2.0);
+
+                    results.push((node_id, data, metadata, similarity, *seg_id, conv_id.clone()));
+                }
+                Err(_) => continue, // Node was evicted between search and fetch
+            }
+        }
+
+        // Update relevancy: +1 hit_boost per distinct segment, in one transaction
+        if !hit_segments.is_empty() {
+            let _ = self.db.conn.unchecked_transaction().and_then(|tx| {
+                for seg_id in &hit_segments {
+                    let _ = queries::update_segment_hit(&tx, *seg_id, config.hit_boost);
+                }
+                tx.commit()
+            });
+        }
+
+        Ok((results, has_more, skipped_mismatched))
     }
 
     pub(crate) fn unregister_conversation(&self, uuid: &str) {

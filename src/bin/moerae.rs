@@ -167,19 +167,45 @@ fn cmd_search(saved_stderr: i32, args: &[String]) {
         process::exit(1);
     }
 
-    let conv = match conv_id {
-        Some(ref id) => match m.conversation(id) {
-            Ok(c) => c,
+    // A search is a read: it must never create or otherwise mutate a conversation.
+    // Project-scope search doesn't touch any specific conversation's segments at all
+    // (see Moerae::search_project), so it needs no conversation handle. A bare search
+    // (no -c, no --project-scope) has no conversation to search and no ambient
+    // "current conversation" concept for a one-shot CLI invocation, so it's refused
+    // rather than guessed at.
+    let results = match (conv_id.as_deref(), scope) {
+        (Some(id), _) => match m.conversation(id) {
+            Ok(conv) => conv.search_debug(&query, scope, limit),
             Err(e) => {
                 eprintln_restore(saved_stderr, &format!("error: {e}"));
                 process::exit(1);
             }
         },
-        None => m.create_conversation().unwrap(),
+        (None, Some(Scope::Project)) => m.search_project_debug(&query, limit),
+        (None, Some(Scope::Conversation)) | (None, None) => {
+            eprintln_restore(
+                saved_stderr,
+                "error: search requires -c/--conversation <uuid>, or --project-scope to \
+                 search promoted segments across the whole project; run `moerae convs -p <project>` \
+                 to list conversation ids",
+            );
+            process::exit(1);
+        }
     };
 
-    match conv.search_debug(&query, scope, limit) {
+    match results {
         Ok(results) => {
+            if results.items.is_empty() && scope == Some(Scope::Project) {
+                match m.segment_stats() {
+                    Ok(stats) if stats.promoted_segments == 0 => eprintln_restore(
+                        saved_stderr,
+                        "note: 0 segments promoted yet in this project — a segment is \
+                         promoted once it closes with relevancy above the promotion \
+                         threshold, or was stored with --persist; nothing to search yet",
+                    ),
+                    _ => {}
+                }
+            }
             if json_output {
                 print_json(&results);
             } else {
@@ -242,6 +268,7 @@ fn cmd_stats(saved_stderr: i32, args: &[String]) {
         Ok(s) => {
             println!("project: {project}");
             println!("segments: {}", s.total_segments);
+            println!("promoted: {}", s.promoted_segments);
             println!("mismatched: {}", s.mismatched_segments);
             println!("nodes: {}", s.total_nodes);
         }
@@ -544,9 +571,12 @@ Search options:
   -n, --limit <N>         Max results (default: 10)
   --json                  Output as JSON
 
+  One of -c or --project-scope is required: search never guesses which
+  conversation you mean. Use `moerae convs` to find a conversation id.
+
 Examples:
   moerae put -p myproject \"The capital of France is Paris\"
-  moerae search -p myproject \"capital of France\"
+  moerae search -p myproject -c <uuid> \"capital of France\"
   moerae put -p myproject --persist \"important config value\"
   moerae search -p myproject --project-scope \"config\"
   cat document.txt | moerae put -p myproject --stdin -m \"document summary\"

@@ -424,10 +424,12 @@ pub fn get_project_stats(
         [],
         |row| row.get(0),
     )?;
+    let promoted_segments = get_promoted_segments(conn)?.len();
     Ok(ProjectStats {
         total_segments: total_segments as usize,
         mismatched_segments: mismatched as usize,
         total_nodes: total_nodes as usize,
+        promoted_segments,
     })
 }
 

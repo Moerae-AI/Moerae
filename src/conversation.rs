@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use crate::embedding::model::EmbeddingModel;
 use crate::error::{ConversationError, PutError, SearchError};
 use crate::project::Moerae;
@@ -216,134 +214,21 @@ impl<'a> Conversation<'a> {
         scope: Option<Scope>,
         limit: Option<usize>,
     ) -> Result<(Vec<(i64, String, Option<String>, f32, i64, String)>, bool, usize), SearchError> {
-        // Validate
-        if query.trim().is_empty() {
-            return Err(SearchError::EmptyQuery);
-        }
-
-        let model = &self.moerae.model;
-        let config = &self.moerae.config;
-
-        // Check query length
-        let token_count = model.token_count(query).map_err(SearchError::EmbeddingFailed)?;
-        if token_count > model.max_tokens() {
-            return Err(SearchError::QueryTooLong {
-                token_count,
-                max: model.max_tokens(),
-            });
-        }
-
-        let limit = limit.unwrap_or(config.default_search_limit);
-
-        // Embed query
-        let query_embedding = model.embed(query).map_err(SearchError::EmbeddingFailed)?;
-
-        // Determine which segments to search
+        // Determine which segments to search. The actual embed/rank/relevancy-update
+        // work is shared with Moerae::search_project (see project.rs) since project
+        // scope never touches this conversation's own segments.
         let scope = scope.unwrap_or(Scope::Conversation);
-        let (_segment_ids, segment_conv_map) = match scope {
-            Scope::Conversation => {
-                let ids = self.manager.conversation_segments().to_vec();
-                let map: Vec<(i64, String)> = ids.iter().map(|id| (*id, self.uuid.clone())).collect();
-                (ids, map)
-            }
-            Scope::Project => {
-                // Query promoted segments directly from SQLite
-                let ids = queries::get_promoted_segments(&self.moerae.db.conn)
-                    .map_err(|e| SearchError::IndexCorrupted(e.to_string()))?;
-                // Get conversation_id for each
-                let map: Vec<(i64, String)> = ids
-                    .iter()
-                    .filter_map(|id| {
-                        queries::get_segment_info(&self.moerae.db.conn, *id)
-                            .ok()
-                            .map(|info| (*id, info.conversation_id))
-                    })
-                    .collect();
-                let ids: Vec<i64> = map.iter().map(|(id, _)| *id).collect();
-                (ids, map)
-            }
+        let segment_conv_map: Vec<(i64, String)> = match scope {
+            Scope::Conversation => self
+                .manager
+                .conversation_segments()
+                .iter()
+                .map(|id| (*id, self.uuid.clone()))
+                .collect(),
+            Scope::Project => self.moerae.promoted_segment_map()?,
         };
 
-        // Search each segment, skip mismatched
-        let mut all_candidates: Vec<(u64, f32, i64, String)> = Vec::new(); // (node_id, distance, segment_id, conv_id)
-        let mut skipped_mismatched = 0;
-        let mut cache = self.moerae.cache.borrow_mut();
-
-        let current_model_id = model.model_id();
-
-        for (seg_id, conv_id) in &segment_conv_map {
-            // Check model mismatch
-            if let Ok(info) = queries::get_segment_info(&self.moerae.db.conn, *seg_id) {
-                if info.model_id != current_model_id {
-                    skipped_mismatched += 1;
-                    continue;
-                }
-            }
-
-            let index_path = self.moerae.db.index_path(*seg_id);
-
-            // Check cache first (open segments may not have files on disk yet)
-            let index_result = if cache.contains(*seg_id) {
-                cache.get_or_load(*seg_id, &index_path)
-            } else if index_path.exists() {
-                cache.get_or_load(*seg_id, &index_path)
-            } else {
-                continue;
-            };
-
-            match index_result {
-                Ok(index) => {
-                    let results = index.search(&query_embedding, limit + 1);
-                    for (key, distance) in results {
-                        all_candidates.push((key, distance, *seg_id, conv_id.clone()));
-                    }
-                }
-                Err(_) => continue, // Skip corrupted indexes
-            }
-        }
-
-        drop(cache);
-
-        // Sort by distance ascending (lower = better)
-        all_candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
-
-        let has_more = all_candidates.len() > limit;
-        all_candidates.truncate(limit);
-
-        // Convert to results with data from SQLite
-        let mut results = Vec::with_capacity(all_candidates.len());
-        // Track distinct segments hit for relevancy update
-        let mut hit_segments: HashSet<i64> = HashSet::new();
-
-        for (node_id, distance, seg_id, conv_id) in &all_candidates {
-            let node_id = *node_id as i64;
-            hit_segments.insert(*seg_id);
-
-            // Fetch node data
-            match queries::get_node(&self.moerae.db.conn, node_id) {
-                Ok(content) => {
-                    let (data, metadata) = (content.data, content.metadata);
-
-                    // Convert cosine distance to similarity
-                    let similarity = 1.0 - (distance / 2.0);
-
-                    results.push((node_id, data, metadata, similarity, *seg_id, conv_id.clone()));
-                }
-                Err(_) => continue, // Node was evicted between search and fetch
-            }
-        }
-
-        // Update relevancy: +1 hit_boost per distinct segment, in one transaction
-        if !hit_segments.is_empty() {
-            let _ = self.moerae.db.conn.unchecked_transaction().and_then(|tx| {
-                for seg_id in &hit_segments {
-                    let _ = queries::update_segment_hit(&tx, *seg_id, config.hit_boost);
-                }
-                tx.commit()
-            });
-        }
-
-        Ok((results, has_more, skipped_mismatched))
+        self.moerae.search_segments(&segment_conv_map, query, limit)
     }
 }
 
