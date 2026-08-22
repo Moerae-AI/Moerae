@@ -14,6 +14,25 @@ Moerae embeds content locally using [embeddinggemma-300m](https://huggingface.co
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Moerae-AI/Moerae/releases/latest/download/moerae-installer.sh | sh
 ```
 
+### Debian / Ubuntu
+
+```sh
+# Replace <version> with the version on the Releases page (the filename
+# embeds it, so there's no "latest"-style shorthand for these)
+curl -LO https://github.com/Moerae-AI/Moerae/releases/download/v<version>/moerae_<version>_amd64.deb # or _arm64.deb
+sudo dpkg -i moerae_<version>_amd64.deb
+```
+
+### Fedora / RHEL
+
+```sh
+# Replace <version> with the version on the Releases page
+curl -LO https://github.com/Moerae-AI/Moerae/releases/download/v<version>/moerae-<version>-1.x86_64.rpm # or -1.aarch64.rpm
+sudo rpm -i moerae-<version>-1.x86_64.rpm
+```
+
+Available starting with the first release built after `.deb`/`.rpm` publishing was wired up (see `.github/workflows/publish-system-packages.yml`) — not on releases before that.
+
 ### From source
 
 ```sh

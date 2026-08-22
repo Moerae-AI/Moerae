@@ -17,3 +17,9 @@ install-path = "CARGO_HOME"
 hosting = "github"
 # Whether to install an updater program
 install-updater = false
+# Custom jobs run as part of the publish step of dist's own CI, so they run in
+# the same pipeline that creates the GitHub Release instead of reacting to it.
+publish-jobs = ["./publish-system-packages"]
+# publish-jobs default to id-token+packages permissions (registry publishing);
+# this job instead needs to upload .deb/.rpm assets to the just-created release.
+github-custom-job-permissions = { "publish-system-packages" = { contents = "write" } }

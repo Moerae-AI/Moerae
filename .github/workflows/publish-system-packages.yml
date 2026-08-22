@@ -1,13 +1,26 @@
-# Build .deb and .rpm packages from release binaries
-# Triggers after cargo-dist creates a GitHub Release
-name: System Packages
+# Build .deb and .rpm packages from release binaries and attach them to the
+# GitHub Release dist just created.
+#
+# This is a cargo-dist "custom publish job" (see dist-workspace.toml's
+# publish-jobs / github-custom-job-permissions), invoked by the generated
+# .github/workflows/release.yml as part of the same pipeline that creates the
+# release — not a separate workflow reacting to a `release: published` event.
+# That distinction matters: a release created via `gh release create` using
+# the default GITHUB_TOKEN does not fire `on: release` in other workflows
+# (GitHub suppresses workflow runs triggered by the default token to prevent
+# recursion), which is why a prior version of this packaging step, wired as
+# its own `on: release: types: [published]` workflow, silently never ran.
+name: Publish System Packages
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
 
 permissions:
   contents: write
-
-on:
-  release:
-    types: [published]
 
 env:
   PACKAGE_NAME: moerae
@@ -46,9 +59,10 @@ jobs:
       - name: Download release archive
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PLAN: ${{ inputs.plan }}
           TARGET: ${{ matrix.target }}
         run: |
-          TAG="${{ github.event.release.tag_name }}"
+          TAG=$(echo "$PLAN" | jq -r '.announcement_tag')
           mkdir -p /tmp/release /tmp/extracted
 
           # Download the tar.xz archive matching this target
@@ -66,8 +80,10 @@ jobs:
 
       - name: Extract version
         id: version
+        env:
+          PLAN: ${{ inputs.plan }}
         run: |
-          TAG="${{ github.event.release.tag_name }}"
+          TAG=$(echo "$PLAN" | jq -r '.announcement_tag')
           # Strip leading 'v' if present
           VERSION="${TAG#v}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -108,6 +124,7 @@ jobs:
       - name: Upload packages to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PLAN: ${{ inputs.plan }}
         run: |
-          TAG="${{ github.event.release.tag_name }}"
+          TAG=$(echo "$PLAN" | jq -r '.announcement_tag')
           gh release upload "$TAG" /tmp/out/*.deb /tmp/out/*.rpm --clobber
