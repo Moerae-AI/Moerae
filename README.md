@@ -47,7 +47,7 @@ moerae put -p myproject --persist "important config"
 moerae search -p myproject --project-scope "config"
 
 # JSON output
-moerae search -p myproject --json "query"
+moerae search -p myproject -c <uuid> --json "query"
 
 # Get full content by node ID
 moerae get -p myproject 42

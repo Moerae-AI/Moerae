@@ -41,10 +41,10 @@ moerae search -p myproject -c <uuid> "rate limit"
 moerae search -p myproject --project-scope "database connection"
 
 # Limit results
-moerae search -p myproject -n 5 "deploy"
+moerae search -p myproject -c <uuid> -n 5 "deploy"
 
 # JSON output (for programmatic consumption)
-moerae search -p myproject --json "error log"
+moerae search -p myproject -c <uuid> --json "error log"
 ```
 
 Output format: `score\tnode_id\tdata` (tab-separated). Higher score = better match.

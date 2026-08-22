@@ -54,4 +54,5 @@ pub struct ProjectStats {
     pub total_segments: usize,
     pub mismatched_segments: usize,
     pub total_nodes: usize,
+    pub promoted_segments: usize,
 }
